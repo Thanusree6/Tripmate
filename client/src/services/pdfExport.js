@@ -1,0 +1,144 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { formatShortDate, getDayDate, ITEM_TYPE_META } from '../utils/format';
+
+function pdfINR(amount) {
+  return `Rs. ${Math.round(Number(amount || 0)).toLocaleString('en-IN')}`;
+}
+
+export function exportTripToPdf(trip) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Header Banner
+  doc.setFillColor(15, 118, 110); // Teal 700
+  doc.rect(0, 0, pageWidth, 108, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('TRIPMATE AI  •  TRAVEL ITINERARY', 40, 32);
+
+  doc.setFontSize(22);
+  doc.text(trip.title || `${trip.numDays}-Day ${trip.destination} Trip`, 40, 62);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10.5);
+  const dietLabel =
+    trip.dietaryPreference === 'veg'
+      ? 'Pure Veg'
+      : trip.dietaryPreference === 'non-veg'
+      ? 'Non-Veg'
+      : 'Veg & Non-Veg';
+  const subtitle = `${formatShortDate(trip.startDate)} – ${formatShortDate(trip.endDate)}   |   ${trip.numDays} Day${trip.numDays > 1 ? 's' : ''}   |   ${trip.travelers} Traveler${trip.travelers > 1 ? 's' : ''}   |   ${dietLabel}   |   Budget: ${pdfINR(trip.totalBudget)}`;
+  doc.text(subtitle, 40, 86);
+
+  // Summary paragraph
+  let y = 132;
+  doc.setTextColor(51, 65, 85);
+  doc.setFontSize(10);
+  if (trip.summary) {
+    const lines = doc.splitTextToSize(trip.summary, pageWidth - 80);
+    doc.text(lines, 40, y);
+    y += lines.length * 14 + 14;
+  }
+
+  // Budget Breakdown Table
+  const b = trip.budgetBreakdown || { stay: 0, food: 0, travel: 0, activities: 0 };
+  const totalEstimated = b.stay + b.food + b.travel + b.activities;
+  const remaining = Math.max(0, Number(trip.totalBudget || 0) - totalEstimated);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(24, 33, 47);
+  doc.text('Budget Breakdown', 40, y);
+  y += 10;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 40, right: 40 },
+    head: [['Category', 'Estimated Cost', '% of Budget']],
+    body: [
+      ['Stay (Hotels)', pdfINR(b.stay), `${Math.round((b.stay / trip.totalBudget) * 100)}%`],
+      ['Food (Breakfast / Lunch / Dinner)', pdfINR(b.food), `${Math.round((b.food / trip.totalBudget) * 100)}%`],
+      ['Local Travel', pdfINR(b.travel), `${Math.round((b.travel / trip.totalBudget) * 100)}%`],
+      ['Activities & Entry Fees', pdfINR(b.activities), `${Math.round((b.activities / trip.totalBudget) * 100)}%`],
+      ['Total Estimated', pdfINR(totalEstimated), `${Math.round((totalEstimated / trip.totalBudget) * 100)}%`],
+      ['Remaining Buffer', pdfINR(remaining), `${Math.round((remaining / trip.totalBudget) * 100)}%`],
+    ],
+    headStyles: { fillColor: [24, 33, 47], textColor: 255, fontSize: 9.5 },
+    bodyStyles: { fontSize: 9.5, textColor: [51, 65, 85] },
+    alternateRowStyles: { fillColor: [250, 248, 244] },
+    styles: { cellPadding: 7 },
+    didParseCell(data) {
+      if (data.row.index === 4) {
+        data.cell.styles.fontStyle = 'bold';
+        data.cell.styles.textColor = [15, 118, 110];
+      }
+    },
+  });
+
+  y = doc.lastAutoTable.finalY + 26;
+
+  // Day-by-Day Itinerary Tables
+  for (let day = 1; day <= trip.numDays; day++) {
+    const dayItems = (trip.items || [])
+      .filter((i) => i.dayNumber === day)
+      .sort((a, b2) => (a.sortOrder ?? 0) - (b2.sortOrder ?? 0));
+
+    if (y > 680) {
+      doc.addPage();
+      y = 48;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(15, 118, 110);
+    const dateLabel = getDayDate(trip.startDate, day);
+    doc.text(`Day ${day}${dateLabel ? ` — ${dateLabel}` : ''}`, 40, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 40, right: 40 },
+      head: [['Type', 'Place & Details', 'Timings', 'Rating', 'Est. Cost']],
+      body: dayItems.map((item) => [
+        ITEM_TYPE_META[item.itemType]?.label || item.itemType,
+        `${item.name}${item.address ? `\n${item.address}` : ''}`,
+        item.timings || '—',
+        item.rating ? `${item.rating}/5` : '—',
+        item.estimatedCost > 0 ? pdfINR(item.estimatedCost) : 'Free',
+      ]),
+      headStyles: { fillColor: [224, 109, 68], textColor: 255, fontSize: 9 },
+      bodyStyles: { fontSize: 8.8, textColor: [51, 65, 85], valign: 'top' },
+      alternateRowStyles: { fillColor: [250, 248, 244] },
+      columnStyles: {
+        0: { cellWidth: 62 },
+        1: { cellWidth: 215 },
+        2: { cellWidth: 100 },
+        3: { cellWidth: 48 },
+        4: { cellWidth: 80, halign: 'right' },
+      },
+      styles: { cellPadding: 6 },
+    });
+
+    y = doc.lastAutoTable.finalY + 22;
+  }
+
+  // Footer page numbers
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      `Generated by TripMate AI  •  Page ${i} of ${pageCount}`,
+      pageWidth / 2,
+      doc.internal.pageSize.getHeight() - 22,
+      { align: 'center' }
+    );
+  }
+
+  const safeName = (trip.destination || 'itinerary').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  doc.save(`tripmate-${safeName}-${trip.numDays}days.pdf`);
+}
