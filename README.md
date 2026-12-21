@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # TripMate AI — Voice-First AI Travel Planner
 
 TripMate AI is a full-stack, mobile-responsive travel planner that creates proximity-grouped, day-by-day itineraries (up to 7 days) strictly within your INR budget — complete with hotels, breakfast/lunch/dinner restaurants, interactive day-wise route maps, PDF export, JWT authentication, and a **multilingual voice-first AI agent** (English, Telugu, and Hindi).
@@ -148,3 +149,6 @@ Click **Voice AI** (or the mic icon), select your language (**EN**, **తెల�
 | `GET` | `/api/places` | JWT | List user's saved places |
 | `POST` | `/api/places` | JWT | Bookmark a place |
 | `DELETE` | `/api/places/:id` | JWT | Delete a bookmarked place |
+=======
+# Tripmate
+>>>>>>> eaa709970688545ef70342007115c574acd23a5f
